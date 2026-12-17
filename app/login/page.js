@@ -14,38 +14,48 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
+    const withTimeout = (promise) =>
+    Promise.race([
+      promise,
+      new Promise((_, reject) =>
+        setTimeout(
+          () => reject(new Error('Request timed out. Please try again.')),
+          15000
+        )
+      ),
+    ])
+
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
     setLoading(true)
-
-    if (isSignup) {
-      const { data, error } = await supabase.auth.signUp({ email, password })
-      if (error) {
-        setError(error.message)
-        setLoading(false)
-        return
+    try {
+      if (isSignup) {
+        const { data, error } = await withTimeout(
+          supabase.auth.signUp({ email, password })
+        )
+        if (error) throw error
+        const { error: profileError } = await withTimeout(
+          supabase.from('profiles').insert({
+            id: data.user.id,
+            full_name: name,
+            role: role,
+          })
+        )
+        if (profileError) throw profileError
+      } else {
+        const { error } = await withTimeout(
+          supabase.auth.signInWithPassword({ email, password })
+        )
+        if (error) throw error
       }
-      const { error: profileError } = await supabase.from('profiles').insert({
-        id: data.user.id,
-        full_name: name,
-        role: role,
-      })
-      if (profileError) {
-        setError(profileError.message)
-        setLoading(false)
-        return
-      }
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error) {
-        setError(error.message)
-        setLoading(false)
-        return
-      }
+      window.location.href = '/dashboard'
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Please try again.')
+      setLoading(false)
     }
-    router.push('/dashboard')
   }
+      
 
   const inputClass =
     'w-full border border-gray-300 bg-white text-gray-900 placeholder-gray-400 px-4 py-3 rounded-xl outline-none transition focus:border-green-500 focus:ring-2 focus:ring-green-200'
